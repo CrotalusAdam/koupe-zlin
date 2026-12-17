@@ -1,0 +1,68 @@
+user_agent: "KoupeZlinTracker/1.0 (osobni pouziti; kontakt: VAS@EMAIL.cz)"
+delay_s: 4              # pauza mezi požadavky na portály
+price_min: 500000       # stahují se nabídky v tomto cenovém rozpětí
+price_cap: 12000000
+budget: 5000000         # výchozí max. cena ve filtru na webu (dá se změnit na stránce)
+max_km: 20              # výchozí max. vzdálenost od centra Zlína ve filtru na webu
+detail_limit: 60        # kolik nových inzerátů za jeden běh otevřít kvůli vybavení (balkon, výtah, patro…)
+geocode_limit: 80       # kolik nových lokalit za běh dohledat na mapě (OpenStreetMap, max. 1 dotaz/s)
+
+center:
+  name: "Zlín, náměstí Míru"
+  lat: 49.2265
+  lon: 17.6670
+
+# Odhad nájmu pro výpočet výnosu: bere medián Kč/m² ze stránky najem-zlin
+rent:
+  url: "https://crotalusadam.github.io/najem-zlin/data.json"
+  fallback_ppm: 280     # Kč/m²/měsíc, když data z najem-zlin nejsou k dispozici
+  large_factor: 0.9     # u 3+ bytů a domů se nájem za m² násobí tímto koeficientem
+
+# URL ideálně zkopírujte z prohlížeče po nastavení filtrů na portálu
+sources:
+  - name: Bazoš – byty
+    kind: byt
+    parser: bazos
+    paging: bazos
+    max_pages: 10
+    url: "https://reality.bazos.cz/prodam/byt/?hledat=&hlokalita=76001&humkreis=40&cenaod=500000&cenado=12000000"
+  - name: Bazoš – domy
+    kind: dum
+    parser: bazos
+    paging: bazos
+    max_pages: 10
+    url: "https://reality.bazos.cz/prodam/dum/?hledat=&hlokalita=76001&humkreis=40&cenaod=500000&cenado=12000000"
+  - name: iDNES Reality – byty
+    kind: byt
+    parser: idnes
+    paging: "query:page"
+    max_pages: 10
+    url: "https://reality.idnes.cz/s/prodej/byty/zlinsky-kraj/"
+  - name: iDNES Reality – domy
+    kind: dum
+    parser: idnes
+    paging: "query:page"
+    max_pages: 10
+    url: "https://reality.idnes.cz/s/prodej/domy/zlinsky-kraj/"
+  - name: Bezrealitky – byty
+    kind: byt
+    parser: embedded
+    paging: "query:page"
+    link_prefix: "https://www.bezrealitky.cz/nemovitosti-byty-domy/"
+    url: "https://www.bezrealitky.cz/vypis/nabidka-prodej/byt/zlinsky-kraj"
+  - name: Bezrealitky – domy
+    kind: dum
+    parser: embedded
+    paging: "query:page"
+    link_prefix: "https://www.bezrealitky.cz/nemovitosti-byty-domy/"
+    url: "https://www.bezrealitky.cz/vypis/nabidka-prodej/dum/zlinsky-kraj"
+  - name: Sreality – byty
+    kind: byt
+    parser: embedded
+    paging: "query:strana"
+    url: "https://www.sreality.cz/hledani/prodej/byty/zlinsky-kraj"
+  - name: Sreality – domy
+    kind: dum
+    parser: embedded
+    paging: "query:strana"
+    url: "https://www.sreality.cz/hledani/prodej/domy/zlinsky-kraj"
