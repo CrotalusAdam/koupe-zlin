@@ -1,0 +1,230 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Koupě Zlínsko – přehled</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d2433;--muted:#6b7280;--line:#e6e2d9;--accent:#1d4ed8;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--chip:#f1ede4}
+@media(prefers-color-scheme:dark){:root{--bg:#14161b;--card:#1c1f26;--ink:#e8e6e1;--muted:#9aa0aa;--line:#2b2f38;--chip:#262a33;--accent:#7aa2ff}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header,main{max-width:1280px;margin:auto;padding:0 24px}header{padding-top:28px}
+h1{margin:0;font-size:28px;letter-spacing:-.02em}h3{margin:0 0 10px;font-size:15px}.sub{color:var(--muted)}
+main{display:grid;gap:16px;padding-top:16px;padding-bottom:48px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi .v{font-size:24px;font-weight:700}.kpi .l{color:var(--muted);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1.2fr;gap:16px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+#map{height:360px;border-radius:10px}
+.filters{display:grid;gap:10px;margin-bottom:12px}
+.frow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.frow b{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);min-width:86px}
+.frow label{font-size:13px;display:flex;gap:5px;align-items:center}
+input,select,button{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+input[type=range]{padding:0;width:180px}button{cursor:pointer}
+table{width:100%;border-collapse:collapse}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);cursor:pointer;white-space:nowrap}
+th.on{color:var(--ink)}.num{text-align:right;white-space:nowrap}tr.row:hover{background:var(--chip);cursor:pointer}
+a{color:var(--accent)}.chip{display:inline-block;background:var(--chip);border-radius:99px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0}
+.down{color:var(--good);font-weight:600}.up{color:var(--bad);font-weight:600}.off{opacity:.5}
+.y-hi{color:var(--good)}.y-mid{color:var(--warn)}.y-lo{color:var(--bad)}.mine{color:var(--accent);font-weight:600}
+.detail td{background:var(--chip)}.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.dgrid{grid-template-columns:1fr}}
+.ok{color:var(--good)}.error{color:var(--bad)}.skipped{color:var(--muted)}
+.note{font-size:13px;color:var(--muted)}
+</style></head><body>
+<header><h1>Koupě bytu a domu – Zlínský kraj</h1><div class="sub" id="meta">Načítám…</div></header>
+<main>
+<section class="kpis" id="kpis"></section>
+<section class="two">
+ <div class="card"><h3>Mapa nabídek <span class="sub" style="font-weight:400">– barva podle hrubého výnosu</span></h3><div id="map"></div>
+  <div class="note" style="margin-top:6px"><span class="y-hi">●</span> 5 % a víc · <span class="y-mid">●</span> 4–5 % · <span class="y-lo">●</span> pod 4 % · <span style="color:#888">●</span> bez plochy</div></div>
+ <div class="card"><h3>Medián Kč/m² nabídek v čase</h3><canvas id="trend" height="240"></canvas></div>
+</section>
+<section class="card">
+ <div class="filters">
+  <div class="frow"><b>Cena</b>
+   <label>od <input id="fPmin" type="number" step="100000" min="0" style="width:120px"> Kč</label>
+   <label>do <input id="fPmax" type="number" step="100000" min="0" style="width:120px"> Kč</label>
+   <label title="Uplatní se jen na výpočet výnosu">Počítat se slevou <input id="fDisc" type="number" step="1" min="0" max="50" value="0" style="width:60px"> %</label>
+  </div>
+  <div class="frow"><b>Vzdálenost</b>
+   <label>od centra Zlína do <input id="fKm" type="range" min="1" max="80" step="1"> <span id="kmVal"></span> km</label>
+   <label><input id="fKmUnknown" type="checkbox">i neznámá poloha</label>
+  </div>
+  <div class="frow"><b>Typ</b>
+   <label><input class="kind" type="checkbox" value="byt" checked>byty</label>
+   <label><input class="kind" type="checkbox" value="dum" checked>domy</label>
+   <label><input class="dg" type="checkbox" value="1" checked>1+kk / 1+1</label>
+   <label><input class="dg" type="checkbox" value="2" checked>2+kk / 2+1</label>
+   <label><input class="dg" type="checkbox" value="3" checked>3+kk / 3+1</label>
+   <label><input class="dg" type="checkbox" value="4" checked>4+ a větší</label>
+   <label><input class="dg" type="checkbox" value="?" checked>nezjištěno</label>
+  </div>
+  <div class="frow"><b>Vybavení</b>
+   <label><input id="fBalk" type="checkbox">balkon / lodžie / terasa</label>
+   <label><input id="fPark" type="checkbox">parkování / garáž</label>
+   <label title="Byt ve 3. patře a výš musí mít výtah; domy se nefiltrují"><input id="fLift" type="checkbox">výtah (u bytů od 3. patra)</label>
+  </div>
+  <div class="frow"><b>Výnos</b>
+   <label>nájem 1+kk/1+1 <input id="fRentS" type="number" step="5" style="width:70px"> Kč/m²</label>
+   <label>2+kk/2+1 <input id="fRentM" type="number" step="5" style="width:70px"> Kč/m²</label>
+   <label>min. výnos <input id="fYield" type="number" step="0.5" min="0" style="width:60px"> %</label>
+   <span class="note" id="rentSrc"></span>
+  </div>
+  <div class="frow"><b>Další</b>
+   <select id="fSrc"></select>
+   <label><input id="fDrop" type="checkbox">jen zlevněné</label>
+   <label><input id="fInactive" type="checkbox">i stažené</label>
+   <input id="fQ" placeholder="obec, ulice, čtvrť…"><span id="count" class="sub"></span>
+  </div>
+ </div>
+ <div style="overflow-x:auto"><table><thead><tr>
+  <th data-k="title">Nabídka</th><th data-k="kind">Typ</th><th data-k="disp">Disp.</th><th data-k="area" class="num">m²</th>
+  <th data-k="price" class="num">Cena</th><th data-k="ppm" class="num">Kč/m²</th><th data-k="change" class="num">Změna</th>
+  <th data-k="km" class="num">km</th><th data-k="rent" class="num">Nájem/měs.</th><th data-k="yield" class="num">Výnos</th>
+  <th data-k="age" class="num">Dní</th><th data-k="source">Zdroj</th>
+ </tr></thead><tbody id="tbody"></tbody></table></div>
+ <p class="note">Nájem = užitná plocha × nájem Kč/m² (u 3+ bytů a domů × <span id="lf"></span>). Výnos = roční nájem ÷ cena, hrubý (bez fondu oprav, daní a neobsazenosti). Když u nabídky zadáte vlastní cenu (klikněte na řádek), počítá se s ní; jinak s cenou po zadané slevě. Vybavení a patro se čtou z textu inzerátu, takže chybějící údaj neznamená, že tam věc není. Vzdálenost se znaménkem ≈ je určená jen podle obce nebo čtvrti.</p>
+</section>
+<section class="card" id="sources"></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n==null||!isFinite(n)?'–':Math.round(n).toLocaleString('cs-CZ');
+const mil=n=>n==null?'–':(n/1e6).toLocaleString('cs-CZ',{minimumFractionDigits:2,maximumFractionDigits:2})+' mil.';
+const pct=n=>n==null||!isFinite(n)?'–':n.toLocaleString('cs-CZ',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const days=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
+const med=a=>{a=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!a.length)return null;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+const xr=xs=>{const a=Math.min(...xs),b=Math.max(...xs),pad=Math.max(3*864e5,(b-a)*.03);return isFinite(a)?{min:a-pad,max:b+pad}:{}};
+const checked=sel=>[...document.querySelectorAll(sel+':checked')].map(e=>e.value);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let D,sortKey='yield',sortDir=-1,open=null,map,layer,circle,histC,OV=store.get('koupe-moje-ceny',{});
+
+fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;init()})
+ .catch(()=>$('meta').textContent='Data zatím nejsou – spusťte workflow v záložce Actions.');
+
+function init(){
+ $('meta').textContent=`Aktualizováno ${D.generated.replace('T',' ').slice(0,16)} · vzdálenost se měří od: ${D.center.name}`;
+ $('fPmax').value=D.budget;$('fKm').value=D.max_km;$('kmVal').textContent=D.max_km;
+ $('fRentS').value=D.rent.small;$('fRentM').value=D.rent.mid;$('lf').textContent=String(D.rent.large_factor).replace('.',',');
+ $('rentSrc').textContent=`(${D.rent.source}${D.rent.d?', '+D.rent.d:''})`;
+ const srcs=[...new Set(D.listings.map(l=>l.source))].sort();
+ $('fSrc').innerHTML='<option value="">všechny zdroje</option>'+srcs.map(s=>`<option>${esc(s)}</option>`).join('');
+ document.querySelectorAll('.filters input,.filters select').forEach(e=>e.addEventListener('input',()=>{$('kmVal').textContent=$('fKm').value;render()}));
+ document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=sortKey===k?-sortDir:(['yield','change'].includes(k)?-1:1);sortKey=k;render()});
+ trend();mapInit();sources();render();
+}
+const myPrice=l=>OV[l.id]??Math.round(l.price*(1-(+$('fDisc').value||0)/100));
+const rentPpm=l=>{const s=+$('fRentS').value||D.rent.small,m=+$('fRentM').value||D.rent.mid,d=l.disp||'';
+ return l.kind==='byt'&&d.startsWith('1')?s:l.kind==='byt'&&d.startsWith('2')?m:m*D.rent.large_factor};
+const rent=l=>l.area?l.area*rentPpm(l):null;
+const yld=l=>{const r=rent(l);return r?r*12/myPrice(l)*100:null};
+const ycls=y=>y==null?'':y>=5?'y-hi':y>=4?'y-mid':'y-lo';
+const change=l=>{const h=l.history||[];return h.length>1?h[h.length-1].p-h[0].p:0};
+const vsLoc=l=>l.ppm&&l.loc_ppm?(l.ppm/l.loc_ppm-1)*100:null;
+const dgroup=l=>{const n=parseInt(l.disp);return isNaN(n)?'?':n>=4?'4':String(n)};
+function val(l,k){
+ const v=k==='change'?change(l):k==='age'?days(l.first_seen,l.last_seen):k==='yield'?yld(l):k==='rent'?rent(l):l[k];
+ return v==null?(sortDir>0?Infinity:-Infinity):v}
+function filtered(){
+ const pmin=+$('fPmin').value||0,pmax=+$('fPmax').value||1e12,km=+$('fKm').value,q=$('fQ').value.toLowerCase(),
+  ymin=+$('fYield').value||0,kinds=checked('.kind'),dg=checked('.dg');
+ return D.listings.filter(l=>{
+  if(!($('fInactive').checked||l.active))return false;
+  if(l.price<pmin||l.price>pmax)return false;
+  if(l.km==null?!$('fKmUnknown').checked:l.km>km)return false;
+  if(!kinds.includes(l.kind)||!dg.includes(dgroup(l)))return false;
+  const f=l.feat||{};
+  if($('fBalk').checked&&!f.balkon)return false;
+  if($('fPark').checked&&!f.parking)return false;
+  if($('fLift').checked&&l.kind==='byt'&&!(f.vytah||(l.floor!=null&&l.floor<=2)))return false;
+  if(ymin){const y=yld(l);if(y==null||y<ymin)return false}
+  if($('fSrc').value&&l.source!==$('fSrc').value)return false;
+  if($('fDrop').checked&&!(change(l)<0))return false;
+  if(q&&!((l.title||'')+' '+(l.locality||'')).toLowerCase().includes(q))return false;
+  return true});
+}
+function chips(l){
+ const f=l.feat||{},c=[];
+ if(f.balkon)c.push('balkon/terasa');if(f.parking)c.push('parkování');if(f.vytah)c.push('výtah');
+ if(l.floor!=null)c.push(l.floor===0?'přízemí':l.floor+'. patro');
+ if(l.dups&&l.dups.length)c.push('+'+l.dups.length+' portál');if(!l.active)c.push('staženo');
+ return c.map(x=>`<span class="chip">${x}</span>`).join('');
+}
+function render(){
+ const rows=filtered().sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);return(x>y?1:x<y?-1:0)*sortDir});
+ document.querySelectorAll('th[data-k]').forEach(th=>th.classList.toggle('on',th.dataset.k===sortKey));
+ $('tbody').innerHTML=rows.map(l=>{const c=change(l),v=vsLoc(l),y=yld(l);return `<tr class="row ${l.active?'':'off'}" data-id="${esc(l.id)}">
+  <td><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title||'nabídka')}</a><br>
+   <small class="sub">${esc(l.locality)}</small><br>${chips(l)}</td>
+  <td>${l.kind==='dum'?'dům':'byt'}</td><td>${esc(l.disp||'?')}</td>
+  <td class="num">${fmt(l.area)}${l.land?`<br><small class="sub">pozemek ${fmt(l.land)}</small>`:''}</td>
+  <td class="num"><b>${mil(l.price)}</b>${OV[l.id]!=null?`<br><small class="mine">moje ${mil(OV[l.id])}</small>`:''}</td>
+  <td class="num">${fmt(l.ppm)}${v!=null?`<br><small class="${v<0?'down':'up'}" title="medián okolí do ${l.loc_r} km: ${fmt(l.loc_ppm)} Kč/m²">${v>0?'+':''}${Math.round(v)} % vs okolí</small>`:''}</td>
+  <td class="num ${c<0?'down':c>0?'up':''}">${c?(c>0?'+':'')+fmt(c):''}</td>
+  <td class="num">${l.km==null?'?':(l.geo==='obec'?'≈':'')+l.km.toLocaleString('cs-CZ')}</td>
+  <td class="num">${fmt(rent(l))}</td><td class="num"><b class="${ycls(y)}">${pct(y)}</b></td>
+  <td class="num">${days(l.first_seen,l.last_seen)}</td><td>${esc(l.source)}</td></tr>`
+  +(open===l.id?detail(l):'')}).join('');
+ $('count').textContent=`${rows.length} nabídek`;
+ document.querySelectorAll('tr.row').forEach(tr=>tr.onclick=e=>{if(e.target.tagName==='A')return;open=open===tr.dataset.id?null:tr.dataset.id;render()});
+ if(open){const l=D.listings.find(x=>x.id===open);if(l){histChart(l);bindMine(l)}}
+ kpis(rows);markers(rows);
+}
+function detail(l){
+ const o=l.lat?`${l.lat},${l.lon}`:(l.locality||l.title);
+ const g=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o)}`;
+ return `<tr class="detail"><td colspan="12"><div class="dgrid">
+  <div><canvas id="hist" height="110"></canvas>
+   <div class="note">historie: ${l.history.map(h=>`${h.d} ${mil(h.p)}`).join(' → ')}</div></div>
+  <div>
+   <p><label>Moje cena <input id="myP" type="number" step="10000" min="0" placeholder="${l.price}" value="${OV[l.id]??''}" style="width:130px"> Kč</label>
+    <button id="myReset">zrušit</button></p>
+   <p>Odhad nájmu <b>${fmt(rent(l))} Kč/měs.</b> (${fmt(rentPpm(l))} Kč/m²) · hrubý výnos <b class="${ycls(yld(l))}">${pct(yld(l))}</b> při ceně ${mil(myPrice(l))}</p>
+   <p class="note">Poloha: ${l.lat?(l.geo==='obec'?'přibližná, podle obce/čtvrti':'z inzerátu'):'neznámá'} · <a href="${g}" target="_blank" rel="noopener">na mapě</a>
+    ${(l.dups||[]).map((u,i)=>` · <a href="${esc(u)}" target="_blank" rel="noopener">stejná nabídka jinde ${i+1}</a>`).join('')}
+    · na trhu od ${l.first_seen}</p>
+  </div></div></td></tr>`;
+}
+function bindMine(l){
+ const inp=$('myP');if(!inp)return;
+ inp.onclick=e=>e.stopPropagation();
+ inp.onchange=()=>{const v=+inp.value;if(v>0)OV[l.id]=v;else delete OV[l.id];store.set('koupe-moje-ceny',OV);render()};
+ $('myReset').onclick=e=>{e.stopPropagation();delete OV[l.id];store.set('koupe-moje-ceny',OV);render()};
+}
+function histChart(l){
+ if(histC)histC.destroy();
+ const h=[...l.history,{d:l.last_seen,p:l.history.at(-1).p}];
+ histC=new Chart($('hist'),{type:'line',data:{datasets:[{data:h.map(x=>({x:new Date(x.d).getTime(),y:x.p})),stepped:true,borderColor:'#1d4ed8',pointRadius:3}]},
+  options:{plugins:{legend:{display:false}},scales:{x:{type:'linear',...xr(h.map(x=>new Date(x.d).getTime())),ticks:{maxTicksLimit:6,callback:v=>new Date(v).toLocaleDateString('cs-CZ')}},y:{ticks:{callback:v=>mil(v)}}}}});
+}
+function kpis(rows){
+ const a=rows.filter(l=>l.active),wk=new Date(Date.now()-7*864e5).toISOString().slice(0,10);
+ const k=[[a.length,'nabídek odpovídá filtru'],[mil(med(a.map(l=>l.price))),'medián ceny'],[fmt(med(a.map(l=>l.ppm)))+' Kč','medián za m²'],
+  [pct(med(a.filter(l=>l.kind==='byt').map(yld))),'medián výnosu bytů'],[a.filter(l=>change(l)<0).length,'zlevněných'],[a.filter(l=>l.first_seen>=wk).length,'nových za 7 dní']];
+ $('kpis').innerHTML=k.map(([v,l])=>`<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+}
+function trend(){
+ const ts=d=>new Date(d).getTime(),lab={byt:'byty',dum:'domy'},col={byt:'#1d4ed8',dum:'#c2410c'};
+ const ds=['byt','dum'].map(k=>({label:lab[k],data:D.market.filter(m=>m[k]&&m[k].ppm).map(m=>({x:ts(m.d),y:m[k].ppm})),borderColor:col[k],backgroundColor:col[k],tension:.25,pointRadius:2}));
+ new Chart($('trend'),{type:'line',data:{datasets:ds},options:{plugins:{legend:{position:'bottom'}},
+  scales:{x:{type:'linear',...xr(D.market.map(m=>ts(m.d))),ticks:{maxTicksLimit:8,callback:v=>new Date(v).toLocaleDateString('cs-CZ',{day:'numeric',month:'numeric',year:'2-digit'})}},y:{title:{display:true,text:'Kč/m²'},ticks:{callback:v=>fmt(v)}}}}});
+}
+function mapInit(){
+ map=L.map('map').setView([D.center.lat,D.center.lon],10);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+ L.marker([D.center.lat,D.center.lon]).addTo(map).bindPopup(esc(D.center.name));
+ circle=L.circle([D.center.lat,D.center.lon],{radius:1,color:'#1d4ed8',weight:1,fillOpacity:.04}).addTo(map);
+ layer=L.layerGroup().addTo(map);
+}
+function markers(rows){
+ layer.clearLayers();circle.setRadius((+$('fKm').value||1)*1000);
+ const col={'y-hi':'#15803d','y-mid':'#ca8a04','y-lo':'#b91c1c','':'#888'};
+ rows.filter(l=>l.lat&&l.active).forEach(l=>{const y=yld(l);L.circleMarker([l.lat,l.lon],{radius:l.kind==='dum'?8:6,weight:1,color:'#fff',fillOpacity:.85,fillColor:col[ycls(y)]}).addTo(layer)
+  .bindPopup(`<b>${mil(l.price)}</b> · ${l.kind==='dum'?'dům':'byt'} ${esc(l.disp||'')} ${l.area?fmt(l.area)+' m²':''} · výnos ${pct(y)}<br><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`)});
+}
+function sources(){
+ $('sources').innerHTML='<h3>Zdroje při posledním běhu</h3>'+D.sources.map(s=>
+  `<div><span class="${s.status}">●</span> <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> – ${esc(s.msg)}, po filtru ${s.kept}</div>`).join('');
+}
+</script></body></html>
